@@ -60,12 +60,13 @@ test("invalid update-tag combinations refuse before planning or cleaning any exi
   assert.equal(readFileSync(path.join(root, "keep.txt"), "utf8"), "keep");
 });
 
-test("Qwen repair selects its own pin and adds verification on every supported backend", () => {
+test("Qwen repair selects the shared pin and adds verification on every supported backend", () => {
   for (const backend of ["nvidia", "amd", "intel", "cpu"]) {
     const result = run(["--backend", backend, "--qwen-compatible", "--stage-only", "--plan", readme]);
     assert.equal(result.status, 0, result.stdout + result.stderr);
     const plan = JSON.parse(result.stdout);
     assert.equal(plan.comfy.tag, QWEN_COMFY_TAG);
+    assert.match(plan.cmd, /torch(?:\[.*?\])?==2\.14\.0(?:\+| )/);
     assert.equal(QWEN_COMFY_TAG, "v0.37.0");
     assert.match(plan.comfy.url, /\/refs\/tags\/v0\.37\.0\.tar\.gz$/);
     assert.equal(plan.stageOnly, true);
@@ -74,24 +75,14 @@ test("Qwen repair selects its own pin and adds verification on every supported b
   }
   const ordinary = JSON.parse(run(["--backend", "cpu", "--plan", readme]).stdout);
   assert.equal(ordinary.comfy.tag, COMFY_TAG);
-  assert.equal(COMFY_TAG, "v0.36.0");
+  assert.equal(COMFY_TAG, "v0.37.0");
   assert.equal(ordinary.stageOnly, false);
-  assert.ok(!ordinary.steps.includes("qwen"));
+  assert.ok(ordinary.steps.includes("qwen"));
 });
 
-test("the launcher accepts only a completed verified Qwen repair on its separate pin", () => {
-  const qwenNodes = ["TextEncodeQwenImage21", "QwenImage21Cache"];
-  const receipt = { complete: true, comfy: QWEN_COMFY_TAG, stageOnly: true, studio: { ok: true }, qwenNodes,
-    metadata: { comfy: QWEN_COMFY_TAG, stageOnly: true, studio: { ok: true }, qwenNodes } };
-  assert.equal(comfyPinNote(receipt), null);
-  for (const changed of [
-    { ...receipt, stageOnly: false }, { ...receipt, qwenNodes: [] },
-    { ...receipt, qwenNodes: qwenNodes.join(",") },
-    { ...receipt, metadata: { ...receipt.metadata, qwenNodes: ["TextEncodeQwenImage21"] } },
-    { ...receipt, metadata: { ...receipt.metadata, comfy: "v0.38.0" } },
-    { ...receipt, studio: { ok: false } }, { complete: true, comfy: QWEN_COMFY_TAG },
-  ]) assert.match(comfyPinNote(changed), /tested with v0\.36\.0/, "unverified or ordinary engines retain the warning");
-  assert.match(comfyPinNote(receipt, "v0.35.0"), /tested with v0\.35\.0/, "an explicit pin comparison stays explicit");
+test("launcher recognizes the common engine pin and warns about older installs", () => {
+  assert.equal(comfyPinNote({ complete: true, comfy: QWEN_COMFY_TAG }), null);
+  assert.match(comfyPinNote({ complete: true, comfy: "v0.36.0" }), /tested with v0\.37\.0/);
 });
 
 test("staging refuses current, completed, unmarked and other incomplete engines without deleting them", () => {
@@ -163,9 +154,9 @@ cp.execFile = function(command, args, options, callback) {
   }
   let stdout = '';
   if (code.includes('@@modules')) stdout = '@@modules ' + JSON.stringify({ cv2: process.env.FIXTURE_STUDIO_MISSING === '1' ? 'fixture OpenCV import failed' : true, librosa: true, soundfile: true, scipy: true });
-  else if (code.includes('@@versions')) stdout = '@@versions {"torch":"2.9.0+cpu","numpy":"2.2.6"}';
-  else if (code.includes('@@probe')) stdout = '@@probe {"version":"2.9.0+cpu","backend":"cpu","gpu":false,"name":""}';
-  else if (args.includes('freeze')) stdout = 'torch==2.9.0+cpu\\nnumpy==2.2.6\\n';
+  else if (code.includes('@@versions')) stdout = '@@versions {"torch":"2.14.0+cpu","numpy":"2.2.6"}';
+  else if (code.includes('@@probe')) stdout = '@@probe {"version":"2.14.0+cpu","backend":"cpu","gpu":false,"name":""}'.replace("2.14.0", process.env.FIXTURE_TORCH);
+  else if (args.includes('freeze')) stdout = 'torch==2.14.0+cpu\\nnumpy==2.2.6\\n';
   process.nextTick(() => callback(null, stdout, ''));
   return new EventEmitter();
 };
@@ -213,6 +204,10 @@ class Extension:
     async def get_node_list(self): return [TextEncodeQwenImage21${missing ? "" : ", QwenImage21Cache"}]
 async def comfy_entrypoint(): return Extension()
 `);
+  if (name !== "no-music") writeFileSync(path.join(source, "comfy_extras", "nodes_minimax_music.py"),
+    "NODE_CLASS_MAPPINGS = {'MiniMaxMusic3TextEncode': object, 'EmptyMiniMaxMusic3LatentAudio': object}");
+  if (name !== "no-h3") writeFileSync(path.join(source, "comfy_extras", "nodes_minimax_h3.py"),
+    "NODE_CLASS_MAPPINGS = {'MiniMaxH3ImageToVideo': object, 'MiniMaxH3SigmaShift': object}");
   const archive = path.join(base, "comfy.tar.gz");
   const tar = process.platform === "win32" ? path.join(process.env.SystemRoot || "C:\\Windows", "System32", "tar.exe") : "tar";
   execFileSync(tar, ["-czf", archive, "-C", path.dirname(source), path.basename(source)]);
@@ -232,7 +227,7 @@ async def comfy_entrypoint(): return Extension()
   const environment = {
     AIPLAY_APPDATA: appData, AIPLAY_ENGINE_DIR: root,
     NODE_OPTIONS: `--require "${hook.replace(/\\/g, "/")}"`,
-    FIXTURE_ARCHIVE: archive, FIXTURE_PYTHON: python, FIXTURE_CALLS: calls,
+    FIXTURE_TORCH: name === "drift" ? "2.16.0" : "2.14.0", FIXTURE_ARCHIVE: archive, FIXTURE_PYTHON: python, FIXTURE_CALLS: calls,
     FIXTURE_STUDIO_MISSING: studioMissing ? "1" : "0",
   };
   const verifyUntouched = () => {
@@ -256,8 +251,8 @@ test("a staged success reports complete launch metadata, verifies real node impo
   assert.equal(done.comfy, QWEN_COMFY_TAG);
   assert.equal(done.backend, "cpu");
   assert.equal(done.torchBackend, "cpu");
-  assert.equal(done.torchVersion, "2.9.0+cpu");
-  assert.equal(done.torch, "2.9.0+cpu");
+  assert.equal(done.torchVersion, "2.14.0+cpu");
+  assert.equal(done.torch, "2.14.0+cpu");
   assert.equal(done.gpu.vendor, "cpu");
   assert.deepEqual(done.comfyExtraArgs, process.platform === "darwin" ? [] : ["--cpu"]);
   assert.equal(done.engineInstall.comfy, QWEN_COMFY_TAG);
@@ -271,6 +266,12 @@ test("a staged success reports complete launch metadata, verifies real node impo
   assert.deepEqual(receipt.metadata, done, "completed stages can be reused after an activation failure");
   assert.ok(!existsSync(path.join(root, "old-attempt.txt")), "only the old incomplete stage was replaced");
   assert.ok(!existsSync(`${root}-cache`), "successful install removes its download cache");
+  const installs = calls.filter(call => call.args.includes("pip") && call.args.includes("install"));
+  assert.ok(installs.some(call => call.args.includes("torch==2.14.0")));
+  assert.ok(installs.some(call => call.args.includes("-r")));
+  const constraints = path.join(root, "engine-constraints.txt");
+  assert.ok(installs.every(call => call.args.includes(constraints)));
+  assert.match(readFileSync(constraints, "utf8"), /^torch==2\.14\.0$/m);
   const quick = calls.findIndex(call => call.args.includes("--quick-test-for-ci"));
   const checked = calls.findIndex(call => call.args.some(arg => arg.includes("from comfy_extras.nodes_qwen import comfy_entrypoint")));
   assert.ok(quick >= 0 && checked > quick, "native nodes are imported after the normal quick test");
@@ -324,3 +325,19 @@ test("closing Studio's progress pipes lets the staged installer finish its marke
   assert.deepEqual(receipt.metadata.qwenNodes, ["TextEncodeQwenImage21", "QwenImage21Cache"]);
   verifyUntouched();
 });
+
+test("a PyTorch upgrade fails verification before activation", { skip: !python }, () => {
+  const { result, root } = fixture("drift");
+  assert.equal(result.status, 1);
+  assert.match(record(result.stdout, "error").message, /Expected PyTorch 2\.14\.0, got 2\.16\.0/);
+  assert.ok(!existsSync(marker(root)));
+});
+
+for (const name of ["no-music", "no-h3"]) {
+  test("missing MiniMax nodes block activation: " + name, { skip: !python }, () => {
+    const { result, root } = fixture(name);
+    assert.equal(result.status, 1);
+    assert.match(record(result.stdout, "error").message, name === "no-h3" ? /MiniMaxH3ImageToVideo/ : /MiniMaxMusic3TextEncode/);
+    assert.ok(!existsSync(marker(root)));
+  });
+}
