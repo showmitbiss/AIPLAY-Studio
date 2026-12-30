@@ -180,8 +180,7 @@ You want `v20` or higher. Anything older and Studio will not start.
 
 **Easiest: let the launcher do it.** Start `AIPLAY Studio.exe`. If it finds no
 ComfyUI it asks *What should Studio run on?* (NVIDIA / AMD / Intel Arc / CPU
-only) and installs its own ComfyUI (v0.36.0, the version this Studio is tested
-with) with the right PyTorch into `%USERPROFILE%\.aiplay-studio\engine`, plus
+only) and installs its own ComfyUI v0.37.0 with PyTorch 2.14.0 into `%USERPROFILE%\.aiplay-studio\engine`, plus
 the Python packages Studio itself uses there (OpenCV, librosa and soundfile,
 about 0.3 GB, and SciPy, which ComfyUI brings; if only those fail, the engine
 is kept and the launcher's "Studio's own packages" row has **Try again**;
@@ -210,8 +209,7 @@ engine is retained, and failed activation restores it. Progress survives a page
 reload; an interrupted repair offers **Try again**, reusing a finished candidate
 instead of downloading it again. Active or queued renders block switching.
 
-The default fresh-engine pin above remains v0.36.0; Qwen has its own compatible
-pin. Missing model files are still handled in Models. This repair checks engine
+New Studio engines use the same release and check MiniMax Music 3, H3 and Qwen Image 2.1 nodes before activation. Missing model files are still handled in Models. This repair checks engine
 support, not whether a particular Qwen render fits the graphics card. User custom
 nodes are kept in their original engine rather than copied into the clean
 candidate. An explicit launch override (`AIPLAY_RIG` or `AIPLAY_PYTHON`) must be
@@ -762,13 +760,13 @@ reinstall PyTorch into **the Python that ComfyUI uses**, not any other Python on
 your machine. For a portable install:
 
 ```
-D:\AI\ComfyUI_windows_portable\python_embeded\python.exe -m pip install --upgrade torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu130
+D:\AI\ComfyUI_windows_portable\python_embeded\python.exe -m pip install torch==2.14.0 torchvision==0.29.0 torchaudio==2.11.0 --index-url https://download.pytorch.org/whl/cu130
 ```
 
 For a venv install:
 
 ```
-D:\AI\my-comfy\venv\Scripts\python.exe -m pip install --upgrade torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu130
+D:\AI\my-comfy\venv\Scripts\python.exe -m pip install torch==2.14.0 torchvision==0.29.0 torchaudio==2.11.0 --index-url https://download.pytorch.org/whl/cu130
 ```
 
 Adjust the path to your own folder. It is a few gigabytes. Restart Studio
