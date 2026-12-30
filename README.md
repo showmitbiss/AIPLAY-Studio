@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Senzube4n/AIPLAY-Studio/releases/latest/download/AIPLAY.Studio.Setup.exe"><b>Download for Windows</b></a>
+  <a href="https://github.com/showmitbiss/AIPLAY-Studio/releases/download/windows-v1.5.1/AIPLAY.Studio.Setup.exe"><b>Download for Windows</b></a>
   &nbsp;·&nbsp; <a href="docs/LINUX_INSTALL.md"><b>Download for Linux</b></a>
   &nbsp;·&nbsp; <a href="docs/macOS-install.md"><b>macOS preview</b></a>
   &nbsp;·&nbsp; <a href="https://senzube4n.github.io/AIPLAY-Studio/#quick-tour">31-second Studio tour</a>
@@ -22,26 +22,25 @@
   &nbsp;·&nbsp; <a href="docs/STUDY_GUIDE.md"><b>Community guide</b></a>
   &nbsp;·&nbsp; <a href="docs/YUE2_GGUF.md">YuE2 guide</a>
   &nbsp;·&nbsp; <a href="docs/DEEP_DIVE.md">How it works</a>
-  &nbsp;·&nbsp; <a href="https://github.com/Senzube4n/AIPLAY-Studio/archive/refs/heads/main.zip">Source code (for developers)</a>
+  &nbsp;·&nbsp; <a href="https://github.com/showmitbiss/AIPLAY-Studio/archive/refs/heads/main.zip">Source code (for developers)</a>
 </p>
 
 <p align="center">
-  <b>Senzu’s build</b> is the original and the default during setup.
-  <b>Bucky’s build</b> is an optional fork you can select deliberately.
+  Windows Setup installs <b>showmitbiss/AIPLAY-Studio</b> from main. New engines use PyTorch 2.14.0.
 </p>
 
 <p align="center">
   The installer is currently unsigned. If antivirus quarantines it, keep it quarantined and use the <a href="INSTALL.md#if-antivirus-blocks-the-installer">source-install alternative</a>; do not disable protection.
 </p>
 
-**Windows Setup 1.5:** download a fresh copy from the button above. It keeps
+**Windows Setup 1.5.1:** download a fresh copy from the button above. It keeps
 the installer file when it closes and installs locked npm dependencies without
 running dependency lifecycle scripts. It checks
 required files and startup imports before replacing an install. If an older
 installer left a `shared` module missing, reinstall into the same folder;
 settings, songs and models are kept. [Repair guide](INSTALL.md#if-the-launcher-says-a-shared-module-is-missing).
 
-Setup downloads the current `main` of the build you choose. The GitHub release
+Setup downloads the latest commit on this fork’s main branch. The GitHub release
 date belongs to the installer, not the Studio code it downloads. **Update** in
 the launcher keeps your selected repository; a Git checkout pulls its own
 tracking branch.
@@ -154,13 +153,11 @@ a CUDA 13.3-compatible driver and, if it is missing, the
 [Microsoft Visual C++ v14 x64 Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist).
 The Vulkan and CPU builds bring their own.
 
-1. **Download and run [AIPLAY Studio Setup.exe](https://github.com/Senzube4n/AIPLAY-Studio/releases/latest/download/AIPLAY.Studio.Setup.exe)**.
+1. **Download and run [AIPLAY Studio Setup.exe](https://github.com/showmitbiss/AIPLAY-Studio/releases/download/windows-v1.5.1/AIPLAY.Studio.Setup.exe)**.
    The installer is currently unsigned. If antivirus blocks it, use the
    [source-install alternative](INSTALL.md#if-antivirus-blocks-the-installer).
-   Choose **Senzu's build**;
-   then choose a folder, where the default is right. No
-   admin prompt.
-   (Developers: the [source ZIP](https://github.com/Senzube4n/AIPLAY-Studio/archive/refs/heads/main.zip) works too; open the extracted folder,
+   Choose the installation folder and press **Install**. No administrator access is required.
+   (Developers: the [source ZIP](https://github.com/showmitbiss/AIPLAY-Studio/archive/refs/heads/main.zip) works too; open the extracted folder,
    not the ZIP viewer.)
 2. **Start AIPLAY Studio** from the shortcut Setup made (it is `AIPLAY Studio.exe`;
    from the ZIP, double-click that file or `AIPLAY Studio.cmd`) and choose
@@ -309,7 +306,7 @@ Measured AMD results, launch flags and the details of every layout are in
 
 For the whole suite (music, images, video and the rest):
 
-1. Run **[Setup.exe](https://github.com/Senzube4n/AIPLAY-Studio/releases/latest/download/AIPLAY.Studio.Setup.exe)**.
+1. Run **[Setup.exe](https://github.com/showmitbiss/AIPLAY-Studio/releases/download/windows-v1.5.1/AIPLAY.Studio.Setup.exe)**.
    Developers using the source ZIP install **[Node.js 20+](https://nodejs.org)** themselves.
 2. Have a **ComfyUI**, or let the launcher install one for you. See
    [Getting a ComfyUI](docs/DEEP_DIVE.md#getting-a-comfyui).
