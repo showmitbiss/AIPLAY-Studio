@@ -20,15 +20,14 @@ For native lyric-to-song generation, install **Studio** (Setup.exe brings
 Node.js 20+ when this PC has none). You do **not** need ComfyUI, Python,
 MiniMax or any image/video model.
 
-1. Download and run **[AIPLAY Studio Setup.exe](https://github.com/Senzube4n/AIPLAY-Studio/releases/latest/download/AIPLAY.Studio.Setup.exe)**.
+1. Download and run **[AIPLAY Studio Setup.exe](https://github.com/showmitbiss/AIPLAY-Studio/releases/download/windows-v1.5.1/AIPLAY.Studio.Setup.exe)**.
    The installer is currently unsigned. If antivirus blocks it, use the
-   [source-install alternative](#if-antivirus-blocks-the-installer). When it asks which
-   build, choose **Senzu's**; then a folder (the default is right). It
+   [source-install alternative](#if-antivirus-blocks-the-installer). Choose the default folder and press **Install**. It
    installs Studio plus, when this PC has no Node.js 20+, a private copy of
    it. No admin prompt. Section 3 says exactly what it does.
    *For developers:* install [Node.js](https://nodejs.org), then download the
-   source from [Senzube4n/AIPLAY-Studio](https://github.com/Senzube4n/AIPLAY-Studio)
-   using **Code → Download ZIP**, or [download the ZIP directly](https://github.com/Senzube4n/AIPLAY-Studio/archive/refs/heads/main.zip).
+   source from [showmitbiss/AIPLAY-Studio](https://github.com/showmitbiss/AIPLAY-Studio)
+   using **Code → Download ZIP**, or [download the ZIP directly](https://github.com/showmitbiss/AIPLAY-Studio/archive/refs/heads/main.zip).
    Unblock the ZIP in Windows Properties before extracting if Windows requires it.
 2. Start **AIPLAY Studio** (the shortcut Setup made, or **`AIPLAY Studio.exe`** in the
    folder) and choose **Music only**. Or run these from the extracted source folder:
@@ -88,7 +87,7 @@ You can use the public source without running either of Studio's executable file
 1. Close any running Studio after its jobs finish. Leave the existing installation,
    settings and model folders in place.
 2. Install [Node.js LTS](https://nodejs.org/en/download) if Node.js 20+ is unavailable.
-3. Download the [source ZIP](https://github.com/Senzube4n/AIPLAY-Studio/archive/refs/heads/main.zip)
+3. Download the [source ZIP](https://github.com/showmitbiss/AIPLAY-Studio/archive/refs/heads/main.zip)
    and extract it into a new folder, or clone the repository with Git.
 4. Open a terminal in the extracted folder containing `package.json` and run:
 
@@ -317,10 +316,7 @@ D:\AI\my-comfy\venv\Scripts\python.exe
 
 ### The easy way: AIPLAY Studio Setup.exe
 
-Download **[AIPLAY Studio Setup.exe](https://github.com/Senzube4n/AIPLAY-Studio/releases/latest/download/AIPLAY.Studio.Setup.exe)**, run it, and keep **Senzu's build**, the
-original and default, selected. **Bucky's build** is an optional fork; choose it
-only when that is the build you want. Press **Install**. Setup shows how far
-apart the two are (ahead / behind) before you choose. It then:
+Download **[AIPLAY Studio Setup.exe](https://github.com/showmitbiss/AIPLAY-Studio/releases/download/windows-v1.5.1/AIPLAY.Studio.Setup.exe)**, run it and press **Install**. This Windows build follows **showmitbiss/AIPLAY-Studio**. Setup then
 
 - downloads that build's newest `main` commit straight from GitHub, with no account;
 - unpacks only what the repository's `install.json` lists, so no docs or notes;
@@ -329,7 +325,7 @@ apart the two are (ahead / behind) before you choose. It then:
   nodejs.org's SHA-256 list. There is no admin prompt, and nothing on the rest
   of the PC changes;
 - installs the npm packages from `package-lock.json` with lifecycle scripts disabled, adds Start menu and desktop shortcuts, and
-  adds an Installed apps entry whose uninstaller asks before touching your songs.
+  adds an Installed apps entry whose uninstaller keeps shared songs, settings and models.
 
 The installer is currently unsigned. If antivirus blocks it, use the
 [source-install alternative](#if-antivirus-blocks-the-installer).
@@ -375,25 +371,22 @@ use their [own update tools](https://docs.comfy.org/installation/update_comfyui)
 Studio also refuses its update button for custom nodes, linked installations,
 custom base folders or a launch override, preserving those environments.
 
-It installs to `%LOCALAPPDATA%\Programs\AIPLAY Studio` by default and can delete
-itself when you close it. Running it again reinstalls in place and keeps your
+It installs to `%LOCALAPPDATA%\Programs\AIPLAY Studio (showmitbiss)` by default. Running it again reinstalls in place and keeps your
 data, which lives in `%USERPROFILE%\.aiplay-studio`, never in the app folder.
 The app installer never touches ComfyUI, drivers or models: initial engine
 setup is the launcher's system check, below.
 
 The installer is built from `installer/Setup.cs` by
-`node scripts/build-installer.mjs`. It knows two repository names and nothing
-else about Studio, so it is rebuilt only when that file changes, never for an
-app update.
+`node scripts/build-installer.mjs`. It downloads this fork’s current main branch each time it runs.
 
 ### By hand
 
 Download the repository from
-[github.com/Senzube4n/AIPLAY-Studio](https://github.com/Senzube4n/AIPLAY-Studio)
+[github.com/showmitbiss/AIPLAY-Studio](https://github.com/showmitbiss/AIPLAY-Studio)
 — either the zip, or:
 
 ```
-git clone https://github.com/Senzube4n/AIPLAY-Studio.git
+git clone https://github.com/showmitbiss/AIPLAY-Studio.git
 ```
 
 If you downloaded a zip, **right-click it → Properties → Unblock** before

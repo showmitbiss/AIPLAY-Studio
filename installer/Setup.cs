@@ -1,10 +1,6 @@
 // AIPLAY Studio Setup.exe — a one-time installer. Run it, press Install, throw it away.
 //
-// It never has to be rebuilt when Studio changes, because it knows nothing about
-// Studio beyond two repository names:
-//
-//   1. asks GitHub which commit `main` is on, for Bucky's fork and Senzu's
-//      original, and how far apart the two are (ahead / behind);
+//   1. resolves main on showmitbiss/AIPLAY-Studio to a commit;
 //   2. downloads that commit as a zip, straight from GitHub, no account;
 //   3. unpacks only what the zip's own install.json lists (no docs, no notes,
 //      no website banners). A repository without the file gets a built-in list;
@@ -34,7 +30,7 @@
 // has the exact steps.
 //
 // Unattended, for testing:  "AIPLAY Studio Setup.exe" /quiet /dir:"C:\somewhere"
-//   [/repo:senzu|bucky] [/noshortcuts] [/privatenode]
+//   [/repo:showmitbiss] [/noshortcuts] [/privatenode]
 // /noshortcuts also skips the Installed apps entry; /privatenode downloads the
 // private Node.js even when the PC has one. A log is always written to
 // %TEMP%\aiplay-setup.log.
@@ -58,12 +54,12 @@ using System.Web.Script.Serialization;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-[assembly: AssemblyTitle("AIPLAY Studio Setup")]
+[assembly: AssemblyTitle("AIPLAY Studio Setup (showmitbiss)")]
 [assembly: AssemblyDescription("Installs AIPLAY Studio from GitHub")]
 [assembly: AssemblyProduct("AIPLAY Studio")]
 [assembly: AssemblyCompany("AIPLAY Studio")]
-[assembly: AssemblyVersion("1.5.0.0")]
-[assembly: AssemblyFileVersion("1.5.0.0")]
+[assembly: AssemblyVersion("1.5.1.0")]
+[assembly: AssemblyFileVersion("1.5.1.0")]
 // Without this a hand-compiled exe runs with the .NET 4.0 path rules, which
 // refuse any path over 260 characters. npm's own folders go deeper than that.
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
@@ -71,7 +67,7 @@ using Microsoft.Win32;
 static class Program
 {
     public const string Title = "AIPLAY Studio";
-    public const string SetupVersion = "1.5";
+    public const string SetupVersion = "1.5.1";
 
     [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
     [DllImport("kernel32.dll")] static extern bool AttachConsole(int pid);
@@ -100,7 +96,7 @@ static class Program
     static int Quiet(Options opt)
     {
         var src = Sources.ByKey(opt.Repo);
-        if (src == null) { Log.Say("unknown /repo: " + opt.Repo + " (bucky or senzu)"); return 2; }
+        if (src == null) { Log.Say("unknown /repo: " + opt.Repo + " (expected showmitbiss)"); return 2; }
         Sources.Check(Sources.All);
         var job = new Installer(src, opt.Dir ?? Installer.DefaultDir(), !opt.NoShortcuts, !opt.NoShortcuts, opt.PrivateNode);
         // Byte counters would be thousands of lines; the window shows those.
@@ -119,7 +115,7 @@ static class Program
 sealed class Options
 {
     public bool Quiet, NoShortcuts, PrivateNode;
-    public string Dir, Repo = "senzu", Shot;
+    public string Dir, Repo = "showmitbiss", Shot;
 
     public static Options Parse(string[] args)
     {
@@ -160,14 +156,13 @@ static class Log
     }
 }
 
-// ─── the two repositories ──────────────────────────────────────────────────
+// Fork source
 
 sealed class Source
 {
     public string Key, Name, Letter, Repo;
     // Filled in by Sources.Check; null when GitHub could not be asked.
     public string Sha, Date, Newest, Relation, Why;
-    public int RelationLevel; // 0 plain, 1 good, 2 attention
 
     public Source(string key, string name, string letter, string repo) { Key = key; Name = name; Letter = letter; Repo = repo; }
 
@@ -193,13 +188,9 @@ sealed class Source
 
 static class Sources
 {
-    // The original first: it is the default. A fork is one more line here, and
-    // is compared against the original (ahead / behind).
     public static readonly Source[] All = {
-        new Source("senzu", "Senzu", "S", "Senzube4n/AIPLAY-Studio"),
-        new Source("bucky", "Bucky", "B", "bani4kaskashka/AIPLAY-Studio-Bucky-Fork"),
+        new Source("showmitbiss", "showmitbiss", "M", "showmitbiss/AIPLAY-Studio"),
     };
-    public static Source Original { get { return All[0]; } }
 
     public static Source ByKey(string key)
     {
@@ -207,8 +198,7 @@ static class Sources
         return null;
     }
 
-    /// Asks GitHub where each main is, and how each fork stands against the
-    /// original. 1 + 2 per fork requests; GitHub allows 60 an hour per address.
+    /// Resolve the selected commit before downloading it.
     /// Never throws: whatever could not be asked stays null and says why.
     public static void Check(Source[] all)
     {
@@ -224,26 +214,7 @@ static class Sources
             }
             catch (Exception ex) { s.Why = ex.Message; }
         }
-        var orig = Original;
-        if (orig.Sha != null) { orig.Relation = "the original, where Studio is made"; orig.RelationLevel = 0; }
-        foreach (var s in all)
-        {
-            if (s == orig || s.Sha == null || orig.Sha == null) continue;
-            try
-            {
-                // Across the fork network: base is the original's main, head the
-                // fork's. ahead = the fork's commits the original lacks.
-                var j = Net.Json(Net.GetString("https://api.github.com/repos/" + orig.Repo + "/compare/" + orig.Sha + "..." + s.Sha));
-                int ahead = Convert.ToInt32(j["ahead_by"]), behind = Convert.ToInt32(j["behind_by"]);
-                if (ahead == 0 && behind == 0) { s.Relation = "same as " + orig.Name + "'s build"; s.RelationLevel = 1; }
-                else
-                {
-                    s.Relation = ahead + " ahead of " + orig.Name + "'s build · " + behind + " behind";
-                    s.RelationLevel = behind > 0 ? 2 : 1;
-                }
-            }
-            catch { s.Relation = null; }
-        }
+        foreach (var s in all) if (s.Sha != null) s.Relation = s.Repo + " / main";
     }
 }
 
@@ -356,7 +327,7 @@ sealed class InstallResult
 
 sealed class Installer
 {
-    public const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\AIPLAYStudio";
+    public const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\AIPLAYStudioShowmitbiss";
     const int Steps = 6;
 
     // What ships when a repository has no install.json yet. Kept to what the
@@ -389,7 +360,7 @@ sealed class Installer
 
     public static string DefaultDir()
     {
-        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "AIPLAY Studio");
+        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "AIPLAY Studio (showmitbiss)");
     }
 
     /// Where a previous install says it lives, or null.
@@ -650,7 +621,7 @@ sealed class Installer
         var info = new Dictionary<string, object> {
             { "repo", src.Repo }, { "name", src.Name }, { "letter", src.Letter }, { "branch", "main" },
             { "commit", src.Sha }, { "date", src.Date }, { "newest", src.Newest },
-            { "against", src == Sources.Original ? null : Sources.Original.Repo }, { "relation", src.Relation },
+            { "against", null }, { "relation", src.Relation },
             { "node", IsPrivate(nodeExe, stage) ? "private" : "system" },
             { "installedAt", DateTime.UtcNow.ToString("o") }, { "installer", Program.SetupVersion },
         };
@@ -927,8 +898,8 @@ sealed class Installer
         foreach (var d in Directory.GetDirectories(from)) CopyMissing(d, Path.Combine(to, Path.GetFileName(d)));
     }
 
-    static string StartMenuLink { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "AIPLAY Studio.lnk"); } }
-    static string DesktopLink { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "AIPLAY Studio.lnk"); } }
+    static string StartMenuLink { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "AIPLAY Studio (showmitbiss).lnk"); } }
+    static string DesktopLink { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "AIPLAY Studio (showmitbiss).lnk"); } }
 
     void Register(InstallResult result)
     {
@@ -946,7 +917,7 @@ sealed class Installer
         {
             using (var k = Registry.CurrentUser.CreateSubKey(UninstallKey))
             {
-                k.SetValue("DisplayName", "AIPLAY Studio");
+                k.SetValue("DisplayName", "AIPLAY Studio (showmitbiss)");
                 k.SetValue("DisplayVersion", src.BuildLine);
                 k.SetValue("Publisher", "AIPLAY Studio (" + src.Name + ")");
                 k.SetValue("DisplayIcon", icon);
@@ -998,8 +969,8 @@ sealed class Installer
         L("REM Removes AIPLAY Studio. Written by AIPLAY Studio Setup; safe to read first.");
         L("setlocal");
         L("if /i \"%~1\"==\"--from-temp\" goto :run");
-        L("copy /y \"%~f0\" \"%TEMP%\\aiplay-uninstall.cmd\" >nul");
-        L("start \"Uninstall AIPLAY Studio\" \"%TEMP%\\aiplay-uninstall.cmd\" --from-temp");
+        L("copy /y \"%~f0\" \"%TEMP%\\aiplay-showmitbiss-uninstall.cmd\" >nul");
+        L("start \"Uninstall AIPLAY Studio\" \"%TEMP%\\aiplay-showmitbiss-uninstall.cmd\" --from-temp");
         L("exit /b");
         L(":run");
         L("title Uninstall AIPLAY Studio");
@@ -1021,13 +992,7 @@ sealed class Installer
         L("echo.");
         L("echo   Your songs, pictures and settings are still in:");
         L("echo   %DATA%");
-        L("echo   That folder also holds any engine and models Studio installed for you,");
-        L("echo   which can be many gigabytes. Keeping it costs nothing if you come back.");
-        L("echo.");
-        L("choice /c YN /n /m \"  Delete that folder too? [Y/N] \"");
-        L("if errorlevel 2 goto :done");
-        L("rmdir /s /q \"%DATA%\"");
-        L(":done");
+        L("echo   Shared Studio settings, engines and models have been kept.");
         L("echo.");
         L("echo   Done.");
         L("pause");
@@ -1161,13 +1126,13 @@ sealed class Card : Painted
 
         var flags = TextFormatFlags.NoPadding | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis;
         using (var name = new Font(Theme.Display, 12f, FontStyle.Bold))
-            TextRenderer.DrawText(g, Src.Name + "'s build", name, new Rectangle(46, 13, 220, 22), Theme.Ink, flags);
+            TextRenderer.DrawText(g, Src.Name + " / main", name, new Rectangle(46, 13, 220, 22), Theme.Ink, flags);
         using (var mono = new Font(Theme.Mono, 9f))
             TextRenderer.DrawText(g, Src.BuildLine, mono, new Rectangle(Width - 236, 16, 220, 20), Theme.Faint, flags | TextFormatFlags.Right);
         using (var body = new Font(Theme.Body, 9f))
         {
             string rel = Src.Relation ?? (Src.Sha == null ? (Src.Why != null ? "could not check" : "checking GitHub…") : "");
-            Color rc = Src.RelationLevel == 2 ? Theme.Warn : Src.RelationLevel == 1 ? Theme.Ok : Theme.Faint;
+            Color rc = Src.Sha == null ? Theme.Faint : Theme.Ok;
             TextRenderer.DrawText(g, rel, body, new Rectangle(46, 38, Width - 62, 18), rc, flags);
         }
         if (!string.IsNullOrEmpty(Src.Newest))
@@ -1242,7 +1207,7 @@ sealed class SetupForm : Form
         try { var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("logo.png"); if (s != null) logo.Image = Image.FromStream(s); } catch { }
         Controls.Add(logo);
         Controls.Add(MakeLabel("AIPLAY Studio", 108, 30, 420, 36, new Font(Theme.Display, 21f, FontStyle.Bold), Theme.Ink));
-        Controls.Add(MakeLabel("Made with AI, by people who wanted more from it.", 110, 68, 420, 20, new Font(Theme.Body, 9.5f), Theme.Faint));
+        Controls.Add(MakeLabel("Windows Setup 1.5.1  /  showmitbiss", 110, 68, 420, 20, new Font(Theme.Body, 9.5f), Theme.Faint));
 
         BuildChoose();
         BuildWork();
@@ -1307,6 +1272,7 @@ sealed class SetupForm : Form
         net = MakeLabel("Asking GitHub where each version is…", 32, y + 2, 496, 18, new Font(Theme.Body, 8.5f), Theme.Ghost);
         Add(choose, net);
 
+        Add(choose, MakeLabel("New Studio engines use PyTorch 2.14.0. Choose your GPU in the launcher after setup. Existing engines and models stay in place.", 32, 264, 496, 70, new Font(Theme.Body, 10f), Theme.Dim));
         Add(choose, Caps("INSTALL TO", 350));
         dirBox = new TextBox { Location = new Point(32, 372), Size = new Size(392, 26), BackColor = Theme.Raise, ForeColor = Theme.Ink, BorderStyle = BorderStyle.FixedSingle,
             Font = new Font(Theme.Body, 10f), Text = opt.Dir ?? existing ?? Installer.DefaultDir() };
@@ -1323,7 +1289,7 @@ sealed class SetupForm : Form
         Add(choose, installBtn);
 
         Pick(Sources.ByKey(opt.Repo) ?? Sources.All[0]);
-        if (existing != null) net.Text = "AIPLAY Studio is already installed there. Reinstalling replaces the app and keeps your songs and settings.";
+        if (existing != null) net.Text = "Reinstalling replaces the app and keeps your songs and settings.";
         var t = new Thread(() =>
         {
             Sources.Check(Sources.All);
@@ -1332,8 +1298,8 @@ sealed class SetupForm : Form
                 foreach (var c in cards) c.Invalidate();
                 bool any = false;
                 foreach (var s in Sources.All) if (s.Sha != null) any = true;
-                if (!any) net.Text = "Could not reach GitHub. " + (Sources.All[0].Why ?? "") + " Install tries again when you press it.";
-                else if (existing == null) net.Text = "Both are free and open. " + Sources.All[0].Name + "'s build is the default.";
+                if (!any) net.Text = "GitHub is unavailable. Check your connection and press Install to retry.";
+                else if (existing == null) net.Text = "Updates follow showmitbiss/AIPLAY-Studio on GitHub.";
                 if (opt.Shot != null) Shots();
             }));
         }) { IsBackground = true };
@@ -1378,7 +1344,7 @@ sealed class SetupForm : Form
         {
             if (d.ShowDialog(this) != DialogResult.OK) return;
             string sel = d.SelectedPath;
-            dirBox.Text = string.Equals(Path.GetFileName(sel.TrimEnd('\\')), "AIPLAY Studio", StringComparison.OrdinalIgnoreCase) ? sel : Path.Combine(sel, "AIPLAY Studio");
+            dirBox.Text = string.Equals(Path.GetFileName(sel.TrimEnd('\\')), "AIPLAY Studio (showmitbiss)", StringComparison.OrdinalIgnoreCase) ? sel : Path.Combine(sel, "AIPLAY Studio (showmitbiss)");
         }
     }
 

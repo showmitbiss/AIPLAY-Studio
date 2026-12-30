@@ -38,10 +38,10 @@ test("both launchers look in .\\node before the system's Node.js", () => {
   assert.match(src("../installer/Setup.cs"), /Contains\("privateNode"\)/);
 });
 
-test("the installer: the original first, a stamped build, checked Node.js, nothing half-installed", () => {
+test("the installer: showmitbiss only, a stamped build, checked Node.js, nothing half-installed", () => {
   const s = src("../installer/Setup.cs");
-  assert.match(s, /new Source\("senzu", "Senzu", "S", "Senzube4n\/AIPLAY-Studio"\),\n\s+new Source\("bucky"/, "Senzu's build is first and the default");
-  assert.match(s, /public string Dir, Repo = "senzu"/);
+  assert.ok(s.includes('new Source("showmitbiss", "showmitbiss", "M", "showmitbiss/AIPLAY-Studio")'));
+  assert.match(s, /public string Dir, Repo = "showmitbiss"/);
   assert.match(s, /codeload\.github\.com\/" \+ src\.Repo \+ "\/zip\/" \+ src\.Sha/, "downloads the exact commit it showed");
   assert.match(s, /server\\version\.gen\.json/, "a zip has no .git; the build line must still name its commit");
   assert.match(s, /SHASUMS256\.txt/, "Node.js is checked against nodejs.org's own list");
@@ -59,15 +59,15 @@ test("the release rules ship in a tracked file, since CLAUDE.md is git-ignored h
   assert.match(r, /node scripts\/stamp-lineage\.mjs/, "the merge rule reaches every clone");
   const v = /SetupVersion = "([\d.]+)"/.exec(src("../installer/Setup.cs"))[1];
   const cs = src("../installer/Setup.cs");
-  assert.ok(cs.includes(`AssemblyVersion("${v}.0.0")`) && cs.includes(`AssemblyFileVersion("${v}.0.0")`), "SetupVersion and the file version agree");
+  assert.ok(cs.includes(`AssemblyVersion("${v}.0")`) && cs.includes(`AssemblyFileVersion("${v}.0")`), "SetupVersion and the file version agree");
   /* The block a merge from the original removes comes back on the fork. */
   assert.match(src("../scripts/stamp-lineage.mjs"), /const FORKS = \[/);
 });
 
-/* S1 / H1: the original's download button stays on its own installer channel.
+/* S1 / H1: the Windows button follows this fork.
  * The asset retains GitHub's normalised name, AIPLAY.Studio.Setup.exe. */
-const SETUP_URL = "https://github.com/Senzube4n/AIPLAY-Studio/releases/latest/download/AIPLAY.Studio.Setup.exe";
-const ZIP_URL = "https://github.com/Senzube4n/AIPLAY-Studio/archive/refs/heads/main.zip";
+const SETUP_URL = "https://github.com/showmitbiss/AIPLAY-Studio/releases/download/windows-v1.5.1/AIPLAY.Studio.Setup.exe";
+const ZIP_URL = "https://github.com/showmitbiss/AIPLAY-Studio/archive/refs/heads/main.zip";
 
 test("the README's first Download button is Setup.exe, and the zip is Source code for developers", () => {
   const readme = src("../README.md");
@@ -109,6 +109,11 @@ test("INSTALL.md puts Setup.exe first, and its disk sizes come from the catalogu
   const { lyricsRecipe } = await import("./setup/venv.js");
   const gb = lyricsRecipe({ vendor: "nvidia" }).sizes.downloadGb;
   assert.ok(install.includes(`roughly ${gb} GB on NVIDIA, an\n  estimate`), `INSTALL.md quotes the recipe's ${gb} GB as an estimate`);
+});
+
+test("upstream landing page lists Windows before source", { skip: !existsSync(new URL("../docs/index.html", import.meta.url)) && "docs excluded from exported ZIP" }, () => {
+  const SETUP_URL = "https://github.com/Senzube4n/AIPLAY-Studio/releases/latest/download/AIPLAY.Studio.Setup.exe";
+  const ZIP_URL = "https://github.com/Senzube4n/AIPLAY-Studio/archive/refs/heads/main.zip";
   /* The landing page's install section starts with Setup.exe too. */
   const page = src("../docs/index.html");
   const at = page.indexOf('<section id="install">');
@@ -138,6 +143,9 @@ test("a failed engine install says what S4 now does: the half-built engine goes,
   assert.match(html, /s === "failed" \? "The half-built engine was removed; what it downloaded is kept, so the next try is quicker\. The exact error:"/);
   assert.doesNotMatch(html, /Everything it downloaded was removed/, "the old promise is gone");
   assert.doesNotMatch(src("../launcher/launcher.mjs"), /The script cleans up after itself/);
+});
+
+test("upstream engine documentation describes cache retention", { skip: !existsSync(new URL("../docs/DEEP_DIVE.md", import.meta.url)) && "docs excluded from exported ZIP" }, () => {
   const deep = src("../docs/DEEP_DIVE.md");
   assert.doesNotMatch(deep, /the latest ComfyUI release/);
   assert.doesNotMatch(deep, /the partial install and its download cache are deleted/);
@@ -371,14 +379,12 @@ static class Fixture {
     Console.WriteLine("no self-delete close handler; concurrent GUID stages isolated and cleaned; locked npm ci without scripts; failed npm refused despite stale folders");
   }
   static int Main(string[] args) {
-    var chosen = Sources.Original;
-    if (chosen != Sources.All[0] || chosen.Key != "senzu" || chosen.Repo != "Senzube4n/AIPLAY-Studio" || chosen.Letter != "S")
-      throw new Exception("The original must be first and selected by default");
-    if (Options.Parse(new string[0]).Repo != "senzu") throw new Exception("The original must be the command-line default");
-    foreach (var key in new[] { "senzu", "bucky" })
+    var chosen = Sources.ByKey(Options.Parse(new string[0]).Repo);
+    if (Sources.All.Length != 1 || chosen != Sources.All[0] || chosen.Repo != "showmitbiss/AIPLAY-Studio" || chosen.Letter != "M") throw new Exception("Wrong fork");
+    foreach (var key in new[] { "showmitbiss" })
       foreach (var prefix in new[] { "/repo:", "--repo=" }) {
         var selected = Sources.ByKey(Options.Parse(new[] { prefix + key }).Repo);
-        if (selected == null || selected.Key != key) throw new Exception("Both known builds must remain selectable");
+        if (selected == null || selected.Key != key) throw new Exception("Fork selection failed");
       }
     if (Sources.ByKey("unknown") != null) throw new Exception("An unknown source must not select a build");
     string root = args[0], app = Path.Combine(root, "app"), stage = Path.Combine(root, "stage");
