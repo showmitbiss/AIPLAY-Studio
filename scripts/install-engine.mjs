@@ -21,9 +21,7 @@
  * AIPLAY_COMFY_ARCHIVE_URL replaces the download URL (a mirror; the test
  * points it at a closed port to reach the failure path without a network).
  *
- * WHAT IT RUNS is ComfyUI's own manual-install instructions, read out of the
- * README of the ComfyUI it just downloaded (the constants below are only the
- * fallback). Python comes from uv (astral-sh/uv), which fetches a standalone
+ * Studio pins the PyTorch family for each backend. Python comes from uv (astral-sh/uv), which fetches a standalone
  * interpreter, so no system Python is needed. After ComfyUI's requirements it
  * adds Studio's own packages (server/setup/studio-packages.js: OpenCV, librosa,
  * soundfile, SciPy), only the ones that do not import, under a constraints
@@ -53,7 +51,7 @@
  *                       installed packages' files open. A package that is
  *                       installed but does not import is then left for the
  *                       launcher's Try again, which runs with Studio stopped.
- *   --qwen-compatible   use the separate Qwen Image 2.1 pin, and import-check
+ *   --qwen-compatible   use the Qwen-compatible default and import-check
  *                       its native nodes after ComfyUI's normal quick test.
  *   --stage-only        build into an explicit AIPLAY_ENGINE_DIR without
  *                       changing settings. Refuses a finished engine or an
@@ -86,9 +84,9 @@ const arg = (name) => { const i = process.argv.indexOf(`--${name}`); return i > 
 
 const BACKEND = String(arg("backend") || "").toLowerCase();
 const GPU_NAME = arg("gpu-name") || "";
-const QWEN_COMPATIBLE = process.argv.includes("--qwen-compatible");
 const STAGE_ONLY = process.argv.includes("--stage-only");
 const HAS_COMFY_TAG = process.argv.some(arg => arg === "--comfy-tag" || arg.startsWith("--comfy-tag="));
+const QWEN_COMPATIBLE = process.argv.includes("--qwen-compatible") || (!HAS_COMFY_TAG && !process.argv.includes("--studio-packages"));
 const UPDATE_TAG = HAS_COMFY_TAG ? arg("comfy-tag") : null;
 const SELECTED_TAG = HAS_COMFY_TAG ? UPDATE_TAG : QWEN_COMPATIBLE ? QWEN_COMFY_TAG : COMFY_TAG;
 const QWEN_NODES = ["TextEncodeQwenImage21", "QwenImage21Cache"];
@@ -110,7 +108,7 @@ const STEPS = [
   ["studio", "Installing Studio's own packages"],
   ["verify", "Checking PyTorch can see the hardware"],
   ["test", "Test-starting ComfyUI"],
-  ...(QWEN_COMPATIBLE ? [["qwen", "Checking Qwen Image 2.1 support"]] : []),
+  ...(QWEN_COMPATIBLE ? [["qwen", "Checking MiniMax Music 3, H3 and Qwen Image 2.1"]] : []),
   ["save", STAGE_ONLY ? "Finishing the new engine" : "Saving settings"],
 ];
 let current = "start";
@@ -130,30 +128,18 @@ function step(id) {
   log(`\n== ${STEPS[n][1]} ==`);
 }
 
-/* ── the commands ComfyUI's README gives, with today's text as the fallback ── */
-
-const FALLBACK = {
-  nvidia: "pip install torch torchvision torchaudio --extra-index-url https://download.pytorch.org/whl/cu130",
-  nvidiaOld: "pip install torch torchvision torchaudio --extra-index-url https://download.pytorch.org/whl/cu126",
-  amdWin: 'pip install --index-url https://stable.repo.amd.com/rocm/whl-next/ "torch[device-all]==2.13.0+rocm10.0.0" "torchvision[device-all]==0.28.0+rocm10.0.0" "torchaudio==2.11.0.2+rocm10.0.0"',
-  amdLinux: "pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/rocm7.2",
-  intel: "pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/xpu",
-  cpu: MAC ? "pip install torch torchvision torchaudio"
-    : "pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cpu",
+// Keep the engine reproducible even if ComfyUI changes its README commands.
+const TORCH_VERSION = "2.14.0";
+const packages = "torch==" + TORCH_VERSION + " torchvision==0.29.0 torchaudio==2.11.0";
+const wheel = index => "pip install " + packages + " --index-url https://download.pytorch.org/whl/" + index;
+const COMMANDS = {
+  nvidia: wheel("cu130"),
+  nvidiaOld: wheel("cu126"),
+  amdWin: 'pip install --index-url https://stable.repo.amd.com/rocm/whl-next/ "torch[device-all]==' + TORCH_VERSION + '+rocm10.2.0" "torchvision[device-all]==0.29.0+rocm10.2.0" "torchaudio==2.11.0.3+rocm10.2.0"',
+  amdLinux: wheel("rocm7.2"),
+  intel: wheel("xpu"),
+  cpu: MAC ? "pip install " + packages : wheel("cpu"),
 };
-
-/** The first stable `pip install` line under a README heading. */
-function readmeCommand(readme, heading) {
-  const lines = readme.split(/\r?\n/);
-  const start = lines.findIndex((l) => /^#{2,4}\s/.test(l) && heading.test(l));
-  if (start < 0) return null;
-  for (let i = start + 1; i < lines.length; i++) {
-    if (/^#{2,3}\s/.test(lines[i])) break;
-    const m = lines[i].match(/(pip install [^`]+)/);
-    if (m && !/--pre\b|nightly/.test(m[1])) return m[1].trim();
-  }
-  return null;
-}
 
 /** AMD on Windows: the README's GPU → device-extra table, so an RX 9060 XT
  *  downloads its own kernels rather than every supported card's. */
@@ -179,18 +165,18 @@ const OLD_NVIDIA = /\b(gtx\s*(9\d\d|10\d\d)|titan\s*(x|xp)\b|quadro\s*[pkm]\d|te
 
 function torchCommand(readme) {
   if (BACKEND === "nvidia") {
-    if (OLD_NVIDIA.test(GPU_NAME)) return { cmd: FALLBACK.nvidiaOld, python: "3.12", why: "older NVIDIA card: CUDA 12.6 build" };
-    return { cmd: readmeCommand(readme, /NVIDIA/i) || FALLBACK.nvidia, python: "3.13" };
+    if (OLD_NVIDIA.test(GPU_NAME)) return { cmd: COMMANDS.nvidiaOld, python: "3.12", why: "older NVIDIA card: CUDA 12.6 build" };
+    return { cmd: COMMANDS.nvidia, python: "3.13" };
   }
   if (BACKEND === "amd") {
-    if (!WIN) return { cmd: readmeCommand(readme, /AMD GPUs \(Linux\)/i) || FALLBACK.amdLinux, python: "3.13" };
-    let cmd = readmeCommand(readme, /AMD GPUs \(Windows/i) || FALLBACK.amdWin;
+    if (!WIN) return { cmd: COMMANDS.amdLinux, python: "3.13" };
+    let cmd = COMMANDS.amdWin;
     const extra = amdDeviceExtra(readme, GPU_NAME);
     if (extra) cmd = cmd.replaceAll("device-all", extra);
     return { cmd, python: "3.13", why: extra ? `kernels for this card only (${extra})` : "kernels for every supported AMD card" };
   }
-  if (BACKEND === "intel") return { cmd: readmeCommand(readme, /Intel GPUs/i) || FALLBACK.intel, python: "3.13" };
-  return { cmd: FALLBACK.cpu, python: "3.13" };
+  if (BACKEND === "intel") return { cmd: COMMANDS.intel, python: "3.13" };
+  return { cmd: COMMANDS.cpu, python: "3.13" };
 }
 
 /* ── helpers ─────────────────────────────────────────────────────────────── */
@@ -409,10 +395,12 @@ async function install() {
   const py = venvPython(ROOT);
   if (!existsSync(py)) throw new Error(`The python environment was not created at ${venv}.`);
   const pipEnv = PIP_ENV;
-  const pip = (args) => exec(py, ["-m", "pip", "install", "--progress-bar", "raw", ...args], { env: pipEnv, cwd: comfyDir });
+  const constraints = path.join(ROOT, "engine-constraints.txt");
+  await writeFile(constraints, "torch==" + TORCH_VERSION + "\ntorchvision==0.29.0\ntorchaudio==2.11.0.*\n");
+  const pip = (args) => exec(py, ["-m", "pip", "install", "--progress-bar", "raw", "-c", constraints, ...args], { env: pipEnv, cwd: comfyDir });
 
   step("torch");
-  log(`Using: ${plan.cmd}${plan.why ? `  (${plan.why})` : ""}`);
+  log(`Using: ${process.env.AIPLAY_ENGINE_TORCH_CMD || plan.cmd}${plan.why ? `  (${plan.why})` : ""}`);
   /* AIPLAY_ENGINE_TORCH_CMD replaces the command — for a card the README does
    * not cover, and for testing the failure path. */
   await pip(pipArgs(process.env.AIPLAY_ENGINE_TORCH_CMD || plan.cmd));
@@ -426,7 +414,7 @@ async function install() {
 
   step("verify");
   const probe = [
-    "import json, torch",
+    "import json, torch, torchvision, torchaudio",
     "v = torch.version",
     "hip = getattr(v, 'hip', None) or getattr(v, 'rocm', None)",
     "xpu = hasattr(torch, 'xpu') and torch.xpu.is_available()",
@@ -440,6 +428,7 @@ async function install() {
     .catch((e) => { throw new Error(`PyTorch was installed but does not import:\n${String(e.stderr || e.message).trim().split("\n").slice(-12).join("\n")}`); });
   for (const l of out.stdout.split(/\r?\n/)) if (l.startsWith("@@probe ")) probed = JSON.parse(l.slice(8));
   if (!probed) throw new Error("PyTorch did not report its build.");
+  if (probed.version.split("+")[0] !== TORCH_VERSION) throw new Error(`Expected PyTorch ${TORCH_VERSION}, got ${probed.version}.`);
   log(`torch ${probed.version} (${probed.backend})${probed.name ? ` sees ${probed.name}` : ""}`);
   if (BACKEND !== "cpu" && !probed.gpu) {
     const hint = BACKEND === "nvidia" ? "Update the NVIDIA driver (CUDA 13 needs a 580-series driver or newer), then try again — or choose CPU."
@@ -486,15 +475,24 @@ async function install() {
       `    wanted = ${JSON.stringify(QWEN_NODES)}`,
       "    missing = [name for name in wanted if name not in registered]",
       "    if missing: raise RuntimeError('Missing Qwen Image 2.1 nodes: ' + ', '.join(missing))",
+      "    import importlib, pathlib",
+      "    needed = {'MiniMaxMusic3TextEncode', 'EmptyMiniMaxMusic3LatentAudio', 'MiniMaxH3ImageToVideo', 'MiniMaxH3SigmaShift'}",
+      "    for file in sorted(pathlib.Path('comfy_extras').glob('nodes_minimax*.py')):",
+      "        mod = importlib.import_module('comfy_extras.' + file.stem)",
+      "        needed.difference_update(getattr(mod, 'NODE_CLASS_MAPPINGS', {}))",
+      "        if hasattr(mod, 'comfy_entrypoint'):",
+      "            ext = await mod.comfy_entrypoint()",
+      "            needed.difference_update(node.define_schema().node_id for node in await ext.get_node_list())",
+      "    if needed: raise RuntimeError('Missing MiniMax Music 3 or H3 nodes: ' + ', '.join(sorted(needed)))",
       "    print('@@qwen ' + json.dumps(wanted))",
       "asyncio.run(check())",
     ].join("\n");
     const checked = await run(py, ["-s", "-c", qwenProbe],
       { cwd: comfyDir, env: { ...process.env, ...pipEnv }, timeout: 300_000, windowsHide: true, maxBuffer: 16 * 1024 * 1024 })
-      .catch((e) => { throw new Error(`Qwen Image 2.1's native nodes did not load:\n${String(e.stderr || e.message).trim().split("\n").slice(-12).join("\n")}`); });
+      .catch((e) => { throw new Error(`MiniMax Music 3, H3 or Qwen Image 2.1 nodes did not load:\n${String(e.stderr || e.message).trim().split("\n").slice(-12).join("\n")}`); });
     const verified = probeLine(checked.stdout, "qwen");
     if (!Array.isArray(verified) || QWEN_NODES.some((name) => !verified.includes(name))) throw new Error("Qwen Image 2.1's native nodes did not report a successful check.");
-    log(`Qwen Image 2.1 nodes import: ${QWEN_NODES.join(", ")}.`);
+    log(`MiniMax Music 3 and H3 nodes loaded. Qwen Image 2.1 nodes: ${QWEN_NODES.join(", ")}.`);
   }
 
   step("save");
