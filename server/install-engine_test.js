@@ -54,14 +54,14 @@ const plan = (backend, gpu, readme = README) => JSON.parse(execFileSync(process.
 console.log("\nWHICH PYTORCH EACH CARD GETS");
 const amd = plan("amd", "AMD Radeon RX 9060 XT");
 if (process.platform === "win32") {
-  ok("RX 9060 XT gets only its own kernels", amd.args.includes("torch[device-gfx1200]==9.9.0+rocm99") && !amd.cmd.includes("device-all"), amd.cmd);
+  ok("RX 9060 XT gets only its own kernels", amd.args.includes("torch[device-gfx1200]==2.14.0+rocm10.2.0") && !amd.cmd.includes("device-all"), amd.cmd);
   ok("...on Python 3.13", amd.python === "3.13");
-  ok("the command is read from the README, not the fallback", amd.cmd.includes("rocm99"));
+  ok("README cannot override the pin", !amd.cmd.includes("rocm99"));
   ok("Strix Halo maps to gfx1151", plan("amd", "AMD Radeon(TM) 8060S Graphics").cmd.includes("device-gfx1151"));
   ok("an unlisted AMD card keeps device-all", plan("amd", "AMD Radeon RX 6700 XT").cmd.includes("device-all"));
 }
 const nv = plan("nvidia", "NVIDIA GeForce RTX 4090");
-ok("NVIDIA takes the stable line, not --pre nightly", nv.cmd.includes("cu999") && !nv.cmd.includes("--pre"), nv.cmd);
+ok("NVIDIA takes the stable line, not --pre nightly", nv.cmd.includes("cu130") && nv.args.includes("torch==2.14.0") && !nv.cmd.includes("--pre"), nv.cmd);
 const old = plan("nvidia", "NVIDIA GeForce GTX 1080 Ti");
 ok("a GTX 10-series card gets the CUDA 12.6 build on Python 3.12", old.cmd.includes("cu126") && old.python === "3.12", old.cmd);
 ok("Intel reads the XPU line", plan("intel", "Intel(R) Arc(TM) A770").cmd.includes("/whl/xpu"));
@@ -87,10 +87,10 @@ console.log("\nWHICH COMFYUI, AND THE STUDIO PACKAGES STEP (S2, S3)");
 const src = readFileSync(SCRIPT, "utf8");
 const full = plan("nvidia", "NVIDIA GeForce RTX 4070 Ti SUPER");
 ok("the steps put Studio's own packages after ComfyUI's requirements and before verify",
-  full.steps?.join(",") === "space,uv,comfy,python,torch,deps,studio,verify,test,save", JSON.stringify(full.steps));
+  full.steps?.join(",") === "space,uv,comfy,python,torch,deps,studio,verify,test,qwen,save", JSON.stringify(full.steps));
 ok("ComfyUI is the pinned tag, from the constant, as a tag archive",
-  full.comfy?.tag === COMFY_TAG && COMFY_TAG === "v0.36.0" && full.comfy.url === comfyArchiveUrl(COMFY_TAG)
-    && /\/archive\/refs\/tags\/v0\.36\.0\.tar\.gz$/.test(full.comfy.url), JSON.stringify(full.comfy));
+  full.comfy?.tag === COMFY_TAG && COMFY_TAG === "v0.37.0" && full.comfy.url === comfyArchiveUrl(COMFY_TAG)
+    && /\/archive\/refs\/tags\/v0\.37\.0\.tar\.gz$/.test(full.comfy.url), JSON.stringify(full.comfy));
 ok("...and the installer never asks for ComfyUI's latest release or the main branch",
   !/releases\/latest/.test(src) && !/refs\/heads\/master/.test(src));
 ok("the packages are OpenCV (headless), librosa, soundfile and SciPy (librosa imports lazily, so SciPy is checked by name)",
@@ -225,7 +225,7 @@ console.log("\nONLY WHAT IS MISSING, WITH EVERY PACKAGE PINNED (R4d 2-4)");
       && !/pip\(\[\.\.\.STUDIO_PACKAGES/.test(src));
 }
 ok("the pin note speaks only about Studio's own engine on another tag",
-  /is v0\.35\.0, but this version of Studio is tested with v0\.36\.0/.test(comfyPinNote({ complete: true, comfy: "v0.35.0" }) || "")
+  /is v0\.35\.0, but this version of Studio is tested with v0\.37\.0/.test(comfyPinNote({ complete: true, comfy: "v0.35.0" }) || "")
     && /is the main branch/.test(comfyPinNote({ complete: true, comfy: null }) || "")
     && comfyPinNote({ complete: true, comfy: COMFY_TAG }) === null && comfyPinNote(null) === null
     && comfyPinNote({ complete: false, comfy: "v0.1.0" }) === null);
@@ -255,8 +255,8 @@ ok("setup.mjs reads the engine folder's own marker for it", /comfyPinNote\(engin
   const r = spawnSync(process.execPath, [path.join(ROOT, "scripts", "setup.mjs"), "--json"], { encoding: "utf8", env: { ...env, AIPLAY_APPDATA: data, AIPLAY_RIG: "" }, timeout: 30_000 });
   const report = JSON.parse(r.stdout.trim().split(/\r?\n/).pop() || "{}");
   ok("setup.mjs --json warns about a Studio-owned engine on another ComfyUI, and reports both tags",
-    report.ok && report.notes.some((n) => /is v0\.35\.0, but this version of Studio is tested with v0\.36\.0/.test(n))
-      && report.comfyPin?.pinned === "v0.36.0" && report.comfyPin?.installed === "v0.35.0", r.stdout.slice(-600));
+    report.ok && report.notes.some((n) => /is v0\.35\.0, but this version of Studio is tested with v0\.37\.0/.test(n))
+      && report.comfyPin?.pinned === "v0.37.0" && report.comfyPin?.installed === "v0.35.0", r.stdout.slice(-600));
 }
 
 console.log("\nTHE KEPT UV (S4)");
